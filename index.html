@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Chapter 38: The World Of Bugs Bunny — 3D Action-RPG</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700&display=swap');
+
+  :root {
+    --ocean: #00f5a0;
+    --ocean-2: #00d9f5;
+    --bg-dark: rgba(6, 14, 18, 0.86);
+    --panel-border: rgba(0, 245, 160, 0.42);
+    --text-main: #e8fff6;
+    --text-dim: #92cbb8;
+    --danger: #ff4e6a;
+    --gold: #ffd166;
+    --rainbow: linear-gradient(90deg, #00f5a0, #00d9f5, #7b61ff, #ff4e9b, #ffd166, #00f5a0);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #04090c; color: var(--text-main);
+    font-family: 'Inter', system-ui, sans-serif;
+  }
+
+  #gameCanvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 1;
+  }
+  #sparklerCanvas {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 999;
+  }
+
+  /* Glassmorphism Neon Panels */
+  .glass {
+    background: var(--bg-dark);
+    border: 1px solid var(--panel-border);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), 0 0 18px rgba(0, 245, 160, 0.14);
+    backdrop-filter: blur(10px);
+    border-radius: 14px;
+    transition: all 0.35s ease;
+  }
+  .neon-btn {
+    background: linear-gradient(135deg, rgba(0,245,160,0.16), rgba(0,217,245,0.16));
+    border: 1px solid rgba(0,245,160,0.55);
+    color: var(--text-main);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-weight: 600;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 2s ease;
+    box-shadow: 0 0 12px rgba(0,245,160,0.18);
+  }
+  .neon-btn:hover {
+    background: var(--rainbow);
+    background-size: 300% 100%;
+    color: #031010;
+    border-color: #fff;
+    box-shadow: 0 0 22px rgba(0,245,160,0.75);
+    transform: translateY(-1px);
+  }
+  .neon-btn.active {
+    background: linear-gradient(135deg, #00f5a0, #00d9f5);
+    color: #041212;
+  }
+
+  /* Start Screen */
+  #startScreen {
+    position: fixed; inset: 0; z-index: 50;
+    background: radial-gradient(circle at 50% 35%, rgba(0,65,55,0.65), rgba(3,8,12,0.96) 72%);
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+  }
+  .start-card {
+    max-width: 920px; width: 100%; padding: 28px; text-align: center;
+    max-height: 94vh; overflow-y: auto;
+  }
+  .game-title {
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.6rem, 3.8vw, 2.9rem);
+    background: var(--rainbow);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shine 6s linear infinite;
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+  @keyframes shine { to { background-position: 200% center; } }
+  .subtitle { color: var(--text-dim); font-size: 0.92rem; margin-bottom: 18px; }
+
+  .class-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px; margin: 18px 0;
+  }
+  .class-card {
+    padding: 16px; border-radius: 12px; cursor: pointer; text-align: left;
+    border: 1px solid rgba(0,245,160,0.28); background: rgba(0,30,28,0.45);
+    transition: all 0.35s ease;
+  }
+  .class-card:hover, .class-card.selected {
+    border-color: var(--ocean);
+    background: rgba(0,245,160,0.14);
+    box-shadow: 0 0 20px rgba(0,245,160,0.32);
+    transform: translateY(-2px);
+  }
+  .class-card h3 { color: var(--ocean); font-size: 1.05rem; margin-bottom: 4px; }
+  .class-card p { font-size: 0.8rem; color: var(--text-dim); line-height: 1.4; }
+  .stat-pill {
+    display: inline-block; margin-top: 8px; margin-right: 4px;
+    padding: 2px 7px; border-radius: 99px; font-size: 0.72rem;
+    background: rgba(0,217,245,0.15); border: 1px solid rgba(0,217,245,0.4);
+  }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 20; display: none; }
+  #hud > * { pointer-events: auto; }
+
+  .hud-top-left {
+    position: absolute; top: 12px; left: 12px; width: min(300px, 58vw); padding: 12px;
+  }
+  .player-header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+  }
+  .lvl-badge {
+    background: linear-gradient(135deg, var(--ocean), var(--ocean-2));
+    color: #031312; font-weight: 800; font-size: 0.75rem;
+    padding: 3px 8px; border-radius: 99px;
+  }
+  .bar-row { margin-bottom: 6px; }
+  .bar-label { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--text-dim); margin-bottom: 2px; }
+  .bar-track { height: 8px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 0.2s ease; }
+  #hpFill { background: linear-gradient(90deg, #ff4e6a, #ff8f70); }
+  #stamFill { background: linear-gradient(90deg, #00f5a0, #00d9f5); }
+  #flyFill { background: linear-gradient(90deg, #7b61ff, #00d9f5); }
+  #xpFill { background: linear-gradient(90deg, #ffd166, #00f5a0); }
+
+  .hud-top-right {
+    position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  }
+  #miniMap {
+    width: 144px; height: 144px; border-radius: 14px;
+    border: 2px solid var(--ocean); background: rgba(4, 15, 16, 0.85);
+    box-shadow: 0 0 18px rgba(0,245,160,0.28);
+  }
+  .quest-box {
+    width: min(260px, 60vw); padding: 10px 12px; font-size: 0.76rem; line-height: 1.4;
+  }
+  .quest-box h4 { color: var(--gold); font-size: 0.8rem; margin-bottom: 4px; }
+  .q-done { text-decoration: line-through; color: var(--ocean); }
+
+  /* Boss Bar */
+  #bossBarWrap {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    width: min(440px, 70vw); padding: 10px 14px; display: none; text-align: center;
+  }
+  #bossName { font-family: 'Cinzel', serif; color: var(--gold); font-size: 0.92rem; margin-bottom: 5px; }
+  #bossHpFill { background: linear-gradient(90deg, #ff3355, #ffd166); }
+
+  /* Bottom Hotbar */
+  .hud-bottom {
+    position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 8px 10px;
+    max-width: 96vw;
+  }
+  .hot-btn {
+    padding: 6px 10px; font-size: 0.75rem; border-radius: 9px; cursor: pointer;
+    background: rgba(0, 28, 28, 0.82); color: var(--text-main);
+    border: 1px solid rgba(0,245,160,0.42); transition: all 0.25s ease;
+  }
+  .hot-btn:hover { border-color: #fff; background: rgba(0,245,160,0.28); }
+  .hot-btn span { color: var(--gold); font-weight: 700; margin-right: 4px; }
+
+  /* Mobile Controls */
+  #mobileControls {
+    display: none; position: absolute; bottom: 72px; left: 12px; right: 12px;
+    justify-content: space-between; pointer-events: none;
+  }
+  @media (max-width: 820px) {
+    #mobileControls { display: flex; }
+    #miniMap { width: 108px; height: 108px; }
+  }
+  .dpad, .action-pad { display: flex; gap: 6px; flex-wrap: wrap; max-width: 165px; pointer-events: auto; }
+  .touch-btn {
+    width: 48px; height: 48px; border-radius: 12px; font-weight: 700; font-size: 0.9rem;
+    background: rgba(0,30,30,0.68); color: var(--ocean); border: 1px solid var(--ocean);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Toast & Dialogue Banner */
+  #toast {
+    position: absolute; top: 82px; left: 50%; transform: translateX(-50%);
+    padding: 8px 16px; border-radius: 99px; font-size: 0.82rem; font-weight: 600;
+    background: rgba(0, 35, 32, 0.92); border: 1px solid var(--ocean);
+    box-shadow: 0 0 18px rgba(0,245,160,0.4); opacity: 0; transition: opacity 0.3s ease;
+    pointer-events: none; z-index: 40; white-space: nowrap;
+  }
+  #voiceBanner {
+    position: absolute; bottom: 74px; left: 50%; transform: translateX(-50%);
+    max-width: min(620px, 90vw); padding: 10px 16px; display: none; text-align: center;
+    font-size: 0.84rem; z-index: 30;
+  }
+  #voiceBanner .speaker { color: var(--gold); font-weight: 700; margin-bottom: 2px; font-family: 'Cinzel', serif; }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(2, 8, 12, 0.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-box {
+    max-width: 780px; width: 100%; max-height: 86vh; overflow-y: auto; padding: 22px; position: relative;
+  }
+  .modal-header {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 1px solid rgba(0,245,160,0.28); padding-bottom: 10px; margin-bottom: 14px;
+  }
+  .modal-header h2 { font-family: 'Cinzel', serif; color: var(--ocean); font-size: 1.25rem; }
+  .close-btn {
+    background: rgba(255,78,106,0.2); border: 1px solid var(--danger); color: #fff;
+    border-radius: 8px; padding: 4px 10px; cursor: pointer; font-weight: 700;
+  }
+  .story-text {
+    font-size: 0.9rem; line-height: 1.65; color: #dcfef2; white-space: pre-wrap;
+    background: rgba(0, 18, 18, 0.65); padding: 14px; border-radius: 10px;
+    border: 1px solid rgba(0,245,160,0.22);
+  }
+  .inv-grid, .skill-grid, .rig-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
+  }
+  .item-card {
+    padding: 12px; border-radius: 10px; background: rgba(0,24,24,0.68);
+    border: 1px solid rgba(0,245,160,0.3); font-size: 0.82rem;
+  }
+  .item-card h4 { color: var(--gold); margin-bottom: 4px; }
+  .item-card p { color: var(--text-dim); margin-bottom: 8px; line-height: 1.35; }
+  .turn-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+  #interactionHint {
+    position: absolute; bottom: 132px; left: 50%; transform: translateX(-50%);
+    padding: 6px 14px; border-radius: 99px; font-size: 0.8rem; display: none;
+    background: rgba(0,245,160,0.18); border: 1px solid var(--ocean);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<canvas id="sparklerCanvas"></canvas>
+
+<!-- START SCREEN -->
+<div id="startScreen">
+  <div class="glass start-card">
+    <div style="font-size:0.8rem; color:var(--gold); letter-spacing:0.15em; margin-bottom:4px;">MARCH 28 2017 • FROM THE CREATIONS OF LOONEY TOONS • BY THE RAGES BAND</div>
+    <h1 class="game-title">Chapter 38: The World Of Bugs Bunny</h1>
+    <p class="subtitle">Choose Banner's Penitent Class to enter the Broken Meadow of Mercy, face the God of Mercy, and atone for gluttony.</p>
+
+    <div class="class-grid" id="classGrid">
+      <div class="class-card selected" data-class="winged">
+        <h3>🦋 Winged Penitent</h3>
+        <p>Embraces the half-bunny, half-fly curse. Superior aerial speed, extended flight energy, and swift strikes.</p>
+        <span class="stat-pill">SPD 14</span><span class="stat-pill">FLY 140</span><span class="stat-pill">ATK 22</span>
+      </div>
+      <div class="class-card" data-class="knight">
+        <h3>🥕 Carrot Knight</h3>
+        <p>Wields the Cursed Chitin Blade with heavy armor, high HP, and resilient melee defense.</p>
+        <span class="stat-pill">HP 160</span><span class="stat-pill">DEF 14</span><span class="stat-pill">ATK 28</span>
+      </div>
+      <div class="class-card" data-class="mercy">
+        <h3>✨ Mercy Seeker</h3>
+        <p>Master of apology and sharing. Boosted Mercy Aura, stronger healing when sharing food, and mystic bursts.</p>
+        <span class="stat-pill">MERCY +20</span><span class="stat-pill">HP 130</span><span class="stat-pill">ATK 24</span>
+      </div>
+    </div>
+
+    <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:10px; margin-top:16px;">
+      <button class="neon-btn" id="startGameBtn" style="font-size:1rem; padding:11px 28px;">▶ Play Game</button>
+      <button class="neon-btn" id="introLoreBtn">📜 Read Full Story</button>
+      <button class="neon-btn" id="introVoiceBtn">🔊 Hear AI Voices</button>
+    </div>
+    <p style="font-size:0.74rem; color:var(--text-dim); margin-top:14px;">
+      Controls: WASD/Arrows Move • Space Jump/Hold to Fly • Shift Sprint • Click/F Attack • E Interact/Share • Q Mercy Skill • T Turn-Based • V Camera (3rd/1st) • I Inventory • K Skills • L Lore • R Rig Inspector
+    </p>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="glass hud-top-left">
+    <div class="player-header">
+      <div>
+        <div style="font-weight:700; font-size:0.9rem;">Banner <span id="classLabel" style="color:var(--ocean); font-size:0.76rem;">Winged Penitent</span></div>
+        <div style="font-size:0.7rem; color:var(--text-dim);">Gluttony/Mercy: <span id="mercyVal" style="color:var(--gold);">0</span> • Surface: <span id="surfaceVal">Grass</span></div>
+      </div>
+      <span class="lvl-badge">LV <span id="lvlVal">1</span></span>
+    </div>
+    <div class="bar-row"><div class="bar-label"><span>HP</span><span id="hpText">120/120</span></div><div class="bar-track"><div class="bar-fill" id="hpFill" style="width:100%"></div></div></div>
+    <div class="bar-row"><div class="bar-label"><span>Stamina</span><span id="stamText">100/100</span></div><div class="bar-track"><div class="bar-fill" id="stamFill" style="width:100%"></div></div></div>
+    <div class="bar-row"><div class="bar-label"><span>Flight Energy (Hold Space)</span><span id="flyText">140/140</span></div><div class="bar-track"><div class="bar-fill" id="flyFill" style="width:100%"></div></div></div>
+    <div class="bar-row"><div class="bar-label"><span>XP (SP: <span id="spVal">1</span>)</span><span id="xpText">0/100</span></div><div class="bar-track"><div class="bar-fill" id="xpFill" style="width:0%"></div></div></div>
+  </div>
+
+  <div class="glass" id="bossBarWrap">
+    <div id="bossName">GOD BUGS BUNNY — GOD OF MERCY & JUDGMENT</div>
+    <div class="bar-track" style="height:11px;"><div class="bar-fill" id="bossHpFill" style="width:100%"></div></div>
+  </div>
+
+  <div class="hud-top-right">
+    <canvas id="miniMap" width="144" height="144"></canvas>
+    <div class="glass quest-box">
+      <h4>📜 Active Quests</h4>
+      <div id="questList"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <div id="interactionHint">Press [E] to interact</div>
+  <div class="glass" id="voiceBanner"><div class="speaker" id="voiceSpeaker"></div><div id="voiceText"></div></div>
+
+  <!-- Mobile Controls -->
+  <div id="mobileControls">
+    <div class="dpad">
+      <div class="touch-btn" data-key="w">▲</div>
+      <div class="touch-btn" data-key="a">◀</div>
+      <div class="touch-btn" data-key="s">▼</div>
+      <div class="touch-btn" data-key="d">▶</div>
+    </div>
+    <div class="action-pad">
+      <div class="touch-btn" data-act="attack">⚔</div>
+      <div class="touch-btn" data-act="fly">🦋</div>
+      <div class="touch-btn" data-act="interact">E</div>
+      <div class="touch-btn" data-act="skill">Q</div>
+    </div>
+  </div>
+
+  <!-- Bottom Action Bar -->
+  <div class="glass hud-bottom">
+    <button class="hot-btn" id="btnAttack"><span>F</span>Attack</button>
+    <button class="hot-btn" id="btnSkill"><span>Q</span>Mercy</button>
+    <button class="hot-btn" id="btnCam"><span>V</span><span id="camModeTxt" style="color:var(--text-main);">3rd</span></button>
+    <button class="hot-btn" id="btnTurn"><span>T</span>Turn-Based</button>
+    <button class="hot-btn" id="btnInv"><span>I</span>Inventory</button>
+    <button class="hot-btn" id="btnSkillTree"><span>K</span>Skills</button>
+    <button class="hot-btn" id="btnLore"><span>L</span>Story</button>
+    <button class="hot-btn" id="btnRig"><span>R</span>Rig</button>
+    <button class="hot-btn" id="btnVoice">🎙 Voices</button>
+    <button class="hot-btn" id="btnMute">🔊 Music</button>
+    <button class="hot-btn" id="btnBossDlg">👑 Boss Choice</button>
+    <button class="hot-btn" id="btnScores">🏆 Scores</button>
+  </div>
+</div>
+
+<!-- LORE MODAL -->
+<div class="modal-backdrop" id="loreModal">
+  <div class="glass modal-box">
+    <div class="modal-header">
+      <h2>Chapter 38: The World Of Bugs Bunny</h2>
+      <button class="close-btn" data-close="loreModal">✕</button>
+    </div>
+    <div style="font-size:0.8rem; color:var(--gold); margin-bottom:10px;">March 28 2017 • From the creations of Looney Toons</div>
+    <div class="story-text" id="exactStoryText"></div>
+    <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:14px;">
+      <button class="neon-btn" id="narrateAsianBtn">🗣 Narrate (Mixed Asian Voice)</button>
+      <button class="neon-btn" id="narrateDoomBtn">👹 God Bugs Bunny (Dr. Doom Voice)</button>
+      <button class="neon-btn" id="stopSpeechBtn">⏹ Stop Voice</button>
+    </div>
+  </div>
+</div>
+
+<!-- INVENTORY MODAL -->
+<div class="modal-backdrop" id="invModal">
+  <div class="glass modal-box">
+    <div class="modal-header">
+      <h2>🎒 Inventory & Equipment</h2>
+      <button class="close-btn" data-close="invModal">✕</button>
+    </div>
+    <div class="inv-grid" id="invGrid"></div>
+  </div>
+</div>
+
+<!-- SKILL TREE MODAL -->
+<div class="modal-backdrop" id="skillModal">
+  <div class="glass modal-box">
+    <div class="modal-header">
+      <h2>🌳 Progression & Skill Tree (SP: <span id="spModalVal">1</span>)</h2>
+      <button class="close-btn" data-close="skillModal">✕</button>
+    </div>
+    <div class="skill-grid" id="skillGrid"></div>
+  </div>
+</div>
+
+<!-- RIG INSPECTOR MODAL -->
+<div class="modal-backdrop" id="rigModal">
+  <div class="glass modal-box">
+    <div class="modal-header">
+      <h2>🦴 Realistic 3D Skeletal Rig Inspector (8 Anatomical Parts)</h2>
+      <button class="close-btn" data-close="rigModal">✕</button>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <button class="neon-btn" id="toggleBonesBtn">Toggle Skeleton / Wireframe Lines</button>
+      <button class="neon-btn" id="testJawBtn">Test Jaw & Expression Roar</button>
+    </div>
+    <div class="rig-grid" id="rigGrid"></div>
+  </div>
+</div>
+
+<!-- TURN-BASED COMBAT MODAL -->
+<div class="modal-backdrop" id="turnModal">
+  <div class="glass modal-box" style="max-width:520px; text-align:center;">
+    <div class="modal-header">
+      <h2>⚔ Turn-Based Tactical Mode</h2>
+      <button class="close-btn" data-close="turnModal">✕</button>
+    </div>
+    <div id="turnTargetName" style="color:var(--gold); font-family:'Cinzel',serif; font-size:1.1rem; margin-bottom:6px;">God Bugs Bunny</div>
+    <div id="turnLog" style="min-height:60px; font-size:0.86rem; color:#d8fff2; background:rgba(0,20,20,0.65); padding:10px; border-radius:10px; border:1px solid rgba(0,245,160,0.25);">Choose your tactical action!</div>
+    <div class="turn-actions">
+      <button class="neon-btn" data-tact="strike">⚔ Strike</button>
+      <button class="neon-btn" data-tact="share">🥕 Share Food</button>
+      <button class="neon-btn" data-tact="guard">🦋 Flight Guard</button>
+      <button class="neon-btn" data-tact="mercy">🙏 Apologize / Mercy</button>
+    </div>
+  </div>
+</div>
+
+<!-- DIALOGUE MODAL -->
+<div class="modal-backdrop" id="dlgModal">
+  <div class="glass modal-box" style="max-width:540px;">
+    <div class="modal-header">
+      <h2 id="dlgName">NPC</h2>
+      <button class="close-btn" data-close="dlgModal">✕</button>
+    </div>
+    <p id="dlgText" style="font-size:0.9rem; line-height:1.55; margin-bottom:14px;"></p>
+    <div id="dlgBtns" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+  </div>
+</div>
+
+<!-- BOSS DEFEAT CHOICE MODAL -->
+<div class="modal-backdrop" id="bossVictoryModal">
+  <div class="glass modal-box" style="max-width:540px; text-align:center;">
+    <div class="modal-header">
+      <h2>👑 Boss Defeated — Choose Your Fate</h2>
+      <button class="close-btn" data-close="bossVictoryModal">✕</button>
+    </div>
+    <p id="bossVictorySummary" style="font-size:0.92rem; line-height:1.55; margin-bottom:16px; color:#dcfef2;"></p>
+    <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:center;">
+      <button class="neon-btn" id="choiceEndlessBtn">♾ Endless Game</button>
+      <button class="neon-btn" id="choiceNextLevelBtn">⬆ Next Level (Up to 100)</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINALE & SAVED HIGHSCORES MODAL -->
+<div class="modal-backdrop" id="scoresModal">
+  <div class="glass modal-box" style="max-width:600px;">
+    <div class="modal-header">
+      <h2>🏆 Finale & Saved Highscores (Cap: LV 100)</h2>
+      <button class="close-btn" data-close="scoresModal">✕</button>
+    </div>
+    <div id="finaleBanner" style="display:none; padding:12px; margin-bottom:12px; border-radius:10px; background:rgba(0,245,160,0.14); border:1px solid var(--ocean); color:var(--gold); font-weight:700; text-align:center;">
+      🌟 Level 100 Reached! Banner's penance is complete — final score saved.
+    </div>
+    <div id="highscoreList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="neon-btn" onclick="window.__resetNewGame()">🔄 New Game</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. EXACT VERBATIM STORY TEXT
+     ========================================================= */
+  const EXACT_STORY = `Once upon a time there lived an easter bunny named Banner. He's the bunny who is interested in eating carrots everyday wherein Banner's thing to do is eliminate or eat too much carrots as the cost of selfishness and arrogance may lead him to become the bad easter bunny ever not only chocolates, candies and other carrots but by the use of pride in selfishness he ate it the most so as to be expected few bunnies who don't even have food likewise the carrots, chocolates and other candies they didn't live and further die to the broken future because of Banner the arrogant easter bunny. The second day Banner saw the God animal named "Bugs Bunny" he's the God of mercy wherein the full and too much eating carrots, chocolates and even candies without sharing just to have only food eaten by Banner he must cursed and wanted to become the Bugs Bunny for life. Somehow pride is not the equivalent for existence eventhough too much ate is source of gluttony then Banner's spell. He becomes "Bugs Bunny" in the world of Bugs Bunny when many colonies of Easter bunnies dies because of him Banner changed to "Bugs Bunny" By God named "Bugs Bunny" he don't even ate anymore carrots, chocolates and candies because of selfish he's the half Bunny and Bug is the insect of half bug/fly thenAs Banner is the lesson of "The world of Bugs Bunny" He don't changed to became the real Easter Bunny anymore" only he can't survive within the curse handled by God Bugs Bunny, Banner. The Bugs Bunny can fly as the Bunny insect don't eat but to fly and can't survive the cost of curse isdeath.
+
+Moral Lesson
+
+Think others life there's no values within own self-image. If you want to apologize eating then you still apologize them. Pride can't live forever just exposed too much eating without limits. As to be the Summary of it's entitled The World Of Bugs Bunny. Banner must cope his past sins that deliberately he must share to avoid selfishness. When Banner still realized nothing can live to them. Without life and sharing eat. God Bugs Bunny deteriorate the lesson to Banner to curse Bugs Bunny. He ain't live eat but to fly because it can't change past before Easter bunnies dies without eat.`;
+
+  document.getElementById('exactStoryText').textContent = EXACT_STORY;
+
+  /* =========================================================
+     2. CURSOR SPARKLER (LUSIS) TRAIL
+     ========================================================= */
+  const sparkCanvas = document.getElementById('sparklerCanvas');
+  const sCtx = sparkCanvas.getContext('2d');
+  let sparks = [];
+  function resizeSparkler() {
+    sparkCanvas.width = window.innerWidth;
+    sparkCanvas.height = window.innerHeight;
+  }
+  resizeSparkler();
+  window.addEventListener('resize', resizeSparkler);
+  window.addEventListener('pointermove', (e) => {
+    for (let i = 0; i < 3; i++) {
+      sparks.push({
+        x: e.clientX, y: e.clientY,
+        vx: (Math.random() - 0.5) * 2.8,
+        vy: (Math.random() - 0.5) * 2.8 - 0.8,
+        life: 1,
+        hue: (Date.now() * 0.15 + Math.random() * 80) % 360
+      });
+    }
+  });
+  function updateSparks() {
+    sCtx.clearRect(0, 0, sparkCanvas.width, sparkCanvas.height);
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const p = sparks[i];
+      p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+      if (p.life <= 0) { sparks.splice(i, 1); continue; }
+      sCtx.fillStyle = `hsla(${p.hue}, 100%, 70%, ${p.life})`;
+      sCtx.beginPath();
+      sCtx.arc(p.x, p.y, 2.5 * p.life, 0, Math.PI * 2);
+      sCtx.fill();
+    }
+  }
+
+  /* =========================================================
+     3. WEB AUDIO API + WEB SPEECH (ASIAN & DR. DOOM VOICES)
+     ========================================================= */
+  let audioCtx = null;
+  let musicMuted = false;
+  let musicTimer = null;
+
+  function ensureAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+
+  function playTone(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
+    if (musicMuted) return;
+    try {
+      ensureAudio();
+      if (!audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(); osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+
+  const SFX = {
+    step(surface) {
+      if (surface === 'stone') playTone(260, 0.06, 'triangle', 0.05, 110);
+      else if (surface === 'mud') playTone(120, 0.1, 'sawtooth', 0.04, 65);
+      else playTone(180 + Math.random() * 60, 0.05, 'sine', 0.03, 90);
+    },
+    wing() { playTone(145, 0.09, 'sawtooth', 0.025, 190); },
+    slash() { playTone(480, 0.14, 'sawtooth', 0.07, 130); },
+    hit() { playTone(140, 0.18, 'square', 0.08, 45); },
+    mercy() { playTone(523, 0.25, 'sine', 0.08); setTimeout(() => playTone(659, 0.3, 'sine', 0.08), 90); setTimeout(() => playTone(784, 0.45, 'sine', 0.08), 180); },
+    crunch() { playTone(320, 0.07, 'square', 0.05, 90); },
+    levelUp() { [392, 523, 659, 784].forEach((n, i) => setTimeout(() => playTone(n, 0.25, 'triangle', 0.09), i * 110)); },
+    roar() { playTone(88, 0.65, 'sawtooth', 0.11, 38); }
+  };
+
+  function startMusic() {
+    if (musicTimer) return;
+    const chords = [[196, 247, 294], [174, 220, 261], [164, 196, 247], [146, 220, 261]];
+    let idx = 0;
+    musicTimer = setInterval(() => {
+      if (musicMuted || !gameStarted) return;
+      const c = chords[idx++ % chords.length];
+      c.forEach((f) => playTone(f * (inBossFight ? 0.75 : 1), 1.6, 'sine', 0.022));
+    }, 1850);
+  }
+
+  function showVoiceBanner(speaker, text) {
+    const b = document.getElementById('voiceBanner');
+    document.getElementById('voiceSpeaker').textContent = speaker;
+    document.getElementById('voiceText').textContent = text;
+    b.style.display = 'block';
+    clearTimeout(b._t);
+    b._t = setTimeout(() => { b.style.display = 'none'; }, 5500);
+  }
+
+  function speakText(text, style = 'asian') {
+    showVoiceBanner(style === 'doom' ? 'God Bugs Bunny (Dr. Doom Voice)' : 'Narrator (Mixed Asian Voice)', text);
+    if (style === 'doom') playTone(62, 0.9, 'sawtooth', 0.06, 48);
+    try {
+      if (!('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (style === 'doom') {
+        utter.pitch = 0.56;
+        utter.rate = 0.82;
+        utter.volume = 1;
+        const deep = voices.find(v => /daniel|alex|fred|male|en-GB|en-US/i.test(v.name));
+        if (deep) utter.voice = deep;
+      } else {
+        utter.pitch = 1.08;
+        utter.rate = 0.96;
+        const asian = voices.find(v => /fil|ph|ja|jp|ko|kr|zh|cn|in|en-PH|en-IN|en-SG/i.test(v.lang + ' ' + v.name));
+        if (asian) utter.voice = asian;
+      }
+      window.speechSynthesis.speak(utter);
+    } catch (e) {}
+  }
+
+  /* =========================================================
+     4. THREE.JS WORLD, TERRAIN & LIGHTING
+     ========================================================= */
+  const canvas = document.getElementById('gameCanvas');
+  let renderer = null;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  } catch (err) {
+    console.warn('WebGL fallback triggered:', err);
+  }
+
+  window.addEventListener('error', (e) => {
+    const t = document.getElementById('toast');
+    if (t) { t.textContent = 'Recovered from error: ' + (e.message || 'Runtime'); t.style.opacity = '1'; }
+  });
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x09161b);
+  scene.fog = new THREE.FogExp2(0x0b1f24, 0.011);
+
+  const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 320);
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0x66ffd8, 0x1a1426, 0.78);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xffe9b5, 1.35);
+  dirLight.position.set(40, 75, 30);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.set(1024, 1024);
+  dirLight.shadow.camera.near = 10;
+  dirLight.shadow.camera.far = 180;
+  const d = 55;
+  dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  const mercyGlow = new THREE.PointLight(0x00f5a0, 1.8, 38);
+  mercyGlow.position.set(0, 6, -34);
+  scene.add(mercyGlow);
+
+  // Height & Surface Sampling
+  function getTerrainHeight(x, z) {
+    const wave = Math.sin(x * 0.06) * Math.cos(z * 0.06) * 2.2;
+    const hill = Math.sin(x * 0.025 + z * 0.02) * 2.8;
+    const flatShrine = Math.hypot(x, z + 34) < 12 ? 0 : 1;
+    const flatStart = Math.hypot(x, z - 8) < 10 ? 0.2 : 1;
+    return (wave + hill) * Math.min(flatShrine, flatStart);
+  }
+  function getSurfaceType(x, z) {
+    if (Math.hypot(x, z + 34) < 12) return 'stone';
+    if (Math.hypot(x - 18, z - 6) < 10) return 'mud';
+    return 'grass';
+  }
+
+  // Terrain Mesh
+  const terrainGeo = new THREE.PlaneGeometry(170, 170, 64, 64);
+  terrainGeo.rotateX(-Math.PI / 2);
+  const posAttr = terrainGeo.attributes.position;
+  const colors = [];
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i), z = posAttr.getZ(i);
+    const y = getTerrainHeight(x, z);
+    posAttr.setY(i, y);
+    const s = getSurfaceType(x, z);
+    if (s === 'stone') colors.push(0.28, 0.36, 0.38);
+    else if (s === 'mud') colors.push(0.22, 0.13, 0.09);
+    else colors.push(0.06, 0.26 + Math.max(0, y) * 0.02, 0.19);
+  }
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeo.computeVertexNormals();
+  const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0.05 }));
+  terrain.receiveShadow = true;
+  scene.add(terrain);
+
+  // Shrine of Mercy
+  const shrineGroup = new THREE.Group();
+  shrineGroup.position.set(0, getTerrainHeight(0, -34), -34);
+  const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(10, 11.2, 1.2, 16), new THREE.MeshStandardMaterial({ color: 0x3a4d52, roughness: 0.7 }));
+  baseDisc.receiveShadow = true;
+  shrineGroup.add(baseDisc);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.8, 7.5, 8), new THREE.MeshStandardMaterial({ color: 0x567074, roughness: 0.6 }));
+    pillar.position.set(Math.cos(a) * 8.2, 4, Math.sin(a) * 8.2);
+    pillar.castShadow = true;
+    shrineGroup.add(pillar);
+  }
+  const altar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.4, 2.2), new THREE.MeshStandardMaterial({ color: 0x00d9f5, emissive: 0x006a55, emissiveIntensity: 0.7 }));
+  altar.position.set(0, 1.1, 0);
+  shrineGroup.add(altar);
+  scene.add(shrineGroup);
+
+  // Giant Cursed Carrots
+  const carrotMat = new THREE.MeshStandardMaterial({ color: 0xff6b1a, emissive: 0x551b00, emissiveIntensity: 0.5, roughness: 0.45 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x00f5a0, emissive: 0x004d33, emissiveIntensity: 0.5 });
+  function addGiantCarrot(x, z, scale = 1) {
+    const g = new THREE.Group();
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.1 * scale, 5.2 * scale, 10), carrotMat);
+    cone.rotation.x = Math.PI; cone.position.y = 2.6 * scale; cone.castShadow = true;
+    g.add(cone);
+    for (let i = 0; i < 4; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.32 * scale, 2.0 * scale, 6), leafMat);
+      leaf.position.set(Math.cos(i * 1.57) * 0.4 * scale, 5.6 * scale, Math.sin(i * 1.57) * 0.4 * scale);
+      leaf.rotation.z = (Math.random() - 0.5) * 0.6;
+      g.add(leaf);
+    }
+    g.position.set(x, getTerrainHeight(x, z), z);
+    scene.add(g);
+  }
+  [[-20, -14, 1.4], [24, -18, 1.2], [-28, 14, 1.6], [30, 16, 1.3], [-12, 26, 1.1], [14, -4, 0.9]].forEach(c => addGiantCarrot(...c));
+
+  // Shattered Chocolate Ruins
+  const chocMat = new THREE.MeshStandardMaterial({ color: 0x4b2615, roughness: 0.55, metalness: 0.1 });
+  for (let i = 0; i < 8; i++) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(2 + Math.random() * 2, 1 + Math.random() * 2.5, 1.5), chocMat);
+    const x = 18 + (Math.random() - 0.5) * 14, z = 6 + (Math.random() - 0.5) * 14;
+    b.position.set(x, getTerrainHeight(x, z) + 0.6, z);
+    b.rotation.set(Math.random() * 0.4, Math.random() * 2, Math.random() * 0.4);
+    b.castShadow = true;
+    scene.add(b);
+  }
+
+  // Drifting golden/emerald dust particles
+  const pGeo = new THREE.BufferGeometry();
+  const pCount = 360;
+  const pPos = new Float32Array(pCount * 3);
+  for (let i = 0; i < pCount; i++) {
+    pPos[i * 3] = (Math.random() - 0.5) * 120;
+    pPos[i * 3 + 1] = 1 + Math.random() * 28;
+    pPos[i * 3 + 2] = (Math.random() - 0.5) * 120;
+  }
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  const particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0x00f5a0, size: 0.35, transparent: true, opacity: 0.72 }));
+  scene.add(particles);
+
+  /* =========================================================
+     5. REALISTIC ARTICULATED 3D HUMANOID/HYBRID CHARACTER RIGS
+     (All 8 requested anatomical parts)
+     ========================================================= */
+  let showBoneLines = false;
+  const allBoneHelpers = [];
+
+  function createArticulatedBunnyRig(options = {}) {
+    const {
+      scale = 1,
+      furColor = 0xcfdad8,
+      sssColor = 0xff7788,
+      accentColor = 0x00f5a0,
+      hasWings = false,
+      isBoss = false,
+      weaponType = 'carrot'
+    } = options;
+
+    const root = new THREE.Group();
+    root.scale.setScalar(scale);
+
+    const furMat = new THREE.MeshStandardMaterial({ color: furColor, roughness: 0.62, metalness: 0.08 });
+    const sssMat = new THREE.MeshStandardMaterial({ color: sssColor, emissive: sssColor, emissiveIntensity: 0.28, roughness: 0.45 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: isBoss ? 0xffd166 : 0x00f5a0, emissive: isBoss ? 0xffaa00 : 0x00d9f5, emissiveIntensity: 0.85, roughness: 0.15 });
+    const boneMat = new THREE.MeshBasicMaterial({ color: 0x00f5a0, wireframe: true });
+
+    // 4. Pelvis / Hips (Root bone)
+    const Hips = new THREE.Object3D();
+    Hips.position.set(0, 1.05, 0);
+    root.add(Hips);
+    const pelvisMesh = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.32), furMat);
+    pelvisMesh.castShadow = true;
+    Hips.add(pelvisMesh);
+
+    // 3. Thorax, Ribcage & Abdomen (Spine -> Chest -> UpperChest)
+    const Spine = new THREE.Object3D();
+    Spine.position.set(0, 0.16, 0);
+    Hips.add(Spine);
+    const abdomen = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.28, 10), furMat);
+    abdomen.position.y = 0.14; abdomen.castShadow = true;
+    Spine.add(abdomen);
+
+    const Chest = new THREE.Object3D();
+    Chest.position.set(0, 0.28, 0);
+    Spine.add(Chest);
+    const ribcage = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.32, 0.34), furMat);
+    ribcage.position.y = 0.16; ribcage.castShadow = true;
+    Chest.add(ribcage);
+
+    const UpperChest = new THREE.Object3D();
+    UpperChest.position.set(0, 0.3, 0);
+    Chest.add(UpperChest);
+    const chestArmor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.36), new THREE.MeshStandardMaterial({ color: accentColor, roughness: 0.3, metalness: 0.45 }));
+    chestArmor.position.y = 0.08;
+    UpperChest.add(chestArmor);
+
+    // Optional iridescent insect wings on Banner
+    let LeftWing = null, RightWing = null;
+    if (hasWings) {
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0x00d9f5, emissive: 0x005566, transparent: true, opacity: 0.65, side: THREE.DoubleSide, roughness: 0.1, metalness: 0.7 });
+      LeftWing = new THREE.Object3D(); LeftWing.position.set(-0.18, 0.12, -0.2); UpperChest.add(LeftWing);
+      const lw = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.48), wingMat); lw.position.set(-0.55, 0.15, -0.1); lw.rotation.y = 0.3; LeftWing.add(lw);
+      RightWing = new THREE.Object3D(); RightWing.position.set(0.18, 0.12, -0.2); UpperChest.add(RightWing);
+      const rw = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 0.48), wingMat); rw.position.set(0.55, 0.15, -0.1); rw.rotation.y = -0.3; RightWing.add(rw);
+    }
+
+    // 2. Neck & Clavicles
+    const Neck = new THREE.Object3D();
+    Neck.position.set(0, 0.2, 0);
+    UpperChest.add(Neck);
+    Neck.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.18, 8), furMat));
+
+    // 1. Head, Cranium & Facial Rig (Head, Jaw, LeftEye, RightEye + SSS ears/nose)
+    const Head = new THREE.Object3D();
+    Head.position.set(0, 0.16, 0);
+    Neck.add(Head);
+    const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.27, 14, 14), furMat);
+    cranium.position.y = 0.16; cranium.castShadow = true;
+    Head.add(cranium);
+
+    const nose = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), sssMat);
+    nose.position.set(0, 0.15, 0.27);
+    Head.add(nose);
+
+    const Jaw = new THREE.Object3D();
+    Jaw.position.set(0, 0.06, 0.12);
+    Head.add(Jaw);
+    const jawMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.22), furMat);
+    jawMesh.position.set(0, -0.02, 0.08);
+    Jaw.add(jawMesh);
+
+    const LeftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    LeftEye.position.set(-0.1, 0.22, 0.22); Head.add(LeftEye);
+    const RightEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+    RightEye.position.set(0.1, 0.22, 0.22); Head.add(RightEye);
+
+    // Long bunny ears with SSS inner glow
+    [-0.12, 0.12].forEach((ex, idx) => {
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.075, 0.72, 8), furMat);
+      ear.position.set(ex, 0.68, -0.03);
+      ear.rotation.z = idx === 0 ? 0.14 : -0.14;
+      ear.castShadow = true;
+      Head.add(ear);
+      const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.045, 0.56, 6), sssMat);
+      inner.position.set(0, -0.02, 0.04);
+      ear.add(inner);
+    });
+
+    // 5. Arms + Twist Bones & 6. Hands + 15 Phalanges per hand
+    function buildArm(side) {
+      const sgn = side === 'left' ? -1 : 1;
+      const Shoulder = new THREE.Object3D();
+      Shoulder.position.set(sgn * 0.34, 0.14, 0);
+      UpperChest.add(Shoulder);
+
+      const UpperArm = new THREE.Object3D();
+      Shoulder.add(UpperArm);
+      const UpperArmTwist = new THREE.Object3D();
+      UpperArm.add(UpperArmTwist);
+      const uaMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.38, 8), furMat);
+      uaMesh.position.y = -0.19; uaMesh.castShadow = true;
+      UpperArmTwist.add(uaMesh);
+
+      const LowerArm = new THREE.Object3D();
+      LowerArm.position.set(0, -0.38, 0);
+      UpperArm.add(LowerArm);
+      const ForearmTwist = new THREE.Object3D();
+      LowerArm.add(ForearmTwist);
+      const laMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.06, 0.36, 8), furMat);
+      laMesh.position.y = -0.18; laMesh.castShadow = true;
+      ForearmTwist.add(laMesh);
+
+      const Hand = new THREE.Object3D();
+      Hand.position.set(0, -0.36, 0);
+      LowerArm.add(Hand);
+      Hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.1), furMat));
+
+      const fingers = [];
+      for (let f = 0; f < 5; f++) {
+        const fBase = new THREE.Object3D();
+        fBase.position.set((f - 2) * 0.022, -0.05, 0.03);
+        Hand.add(fBase);
+        let parent = fBase;
+        for (let p = 0; p < 3; p++) { // 3 phalanges per finger = 15 bones per hand
+          const ph = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.035, 0.015), furMat);
+          ph.position.y = -0.02;
+          parent.add(ph);
+          const next = new THREE.Object3D();
+          next.position.y = -0.036;
+          parent.add(next);
+          parent = next;
+        }
+        fingers.push(fBase);
+      }
+
+      return { Shoulder, UpperArm, UpperArmTwist, LowerArm, ForearmTwist, Hand, fingers };
+    }
+
+    const LeftArm = buildArm('left');
+    const RightArm = buildArm('right');
+
+    // Attach weapon to Right Hand
+    if (weaponType === 'carrot') {
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 1.35, 6), new THREE.MeshStandardMaterial({ color: 0xff6b1a, emissive: 0x00f5a0, emissiveIntensity: 0.45 }));
+      blade.position.set(0, -0.12, 0.52);
+      blade.rotation.x = Math.PI / 2;
+      RightArm.Hand.add(blade);
+    } else if (weaponType === 'staff') {
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.2, 8), new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0x885500, emissiveIntensity: 0.5 }));
+      staff.position.set(0, -0.1, 0.4);
+      staff.rotation.x = Math.PI / 2;
+      RightArm.Hand.add(staff);
+    }
+
+    // 7. Thighs, Knees & Shins + 8. Ankles, Feet & Toes
+    function buildLeg(side) {
+      const sgn = side === 'left' ? -1 : 1;
+      const UpperLeg = new THREE.Object3D();
+      UpperLeg.position.set(sgn * 0.16, -0.08, 0);
+      Hips.add(UpperLeg);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.085, 0.48, 8), furMat);
+      thigh.position.y = -0.24; thigh.castShadow = true;
+      UpperLeg.add(thigh);
+
+      const LowerLeg = new THREE.Object3D();
+      LowerLeg.position.set(0, -0.48, 0);
+      UpperLeg.add(LowerLeg);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.46, 8), furMat);
+      shin.position.y = -0.23; shin.castShadow = true;
+      LowerLeg.add(shin);
+
+      const Foot = new THREE.Object3D();
+      Foot.position.set(0, -0.46, 0.06);
+      LowerLeg.add(Foot);
+      const footMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.28), furMat);
+      Foot.add(footMesh);
+
+      const Toes = new THREE.Object3D();
+      Toes.position.set(0, -0.01, 0.16);
+      Foot.add(Toes);
+      Toes.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.12), sssMat));
+
+      return { UpperLeg, LowerLeg, Foot, Toes };
+    }
+    const LeftLeg = buildLeg('left');
+    const RightLeg = buildLeg('right');
+
+    // Bone debug helper
+    const helper = new THREE.BoxHelper(root, 0x00f5a0);
+    helper.visible = showBoneLines;
+    scene.add(helper);
+    allBoneHelpers.push({ helper, root, boneMat });
+
+    return { root, bones: { Hips, Spine, Chest, UpperChest, Neck, Head, Jaw, LeftEye, RightEye, LeftWing, RightWing, LeftArm, RightArm, LeftLeg, RightLeg } };
+  }
+
+  // Player: Banner
+  const playerRig = createArticulatedBunnyRig({ furColor: 0xbcd4cf, sssColor: 0xff6e8a, accentColor: 0x00f5a0, hasWings: true, weaponType: 'carrot' });
+  playerRig.root.position.set(0, getTerrainHeight(0, 8), 8);
+  scene.add(playerRig.root);
+
+  // Boss: God Bugs Bunny
+  const bossRig = createArticulatedBunnyRig({ scale: 2.3, furColor: 0xeef7f4, sssColor: 0xffaa66, accentColor: 0xffd166, hasWings: true, isBoss: true, weaponType: 'staff' });
+  bossRig.root.position.set(0, getTerrainHeight(0, -34) + 0.6, -34);
+  scene.add(bossRig.root);
+
+  /* =========================================================
+     6. WORLD ENTITIES: NPCS, FOOD, RINGS, ENEMIES
+     ========================================================= */
+  const npcs = [];
+  function createNPC(name, x, z, role, dialogue) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 1.1, 10), new THREE.MeshStandardMaterial({ color: role === 'elder' ? 0x00d9f5 : 0xd9d9d9, roughness: 0.7 }));
+    body.position.y = 0.55; body.castShadow = true; g.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshStandardMaterial({ color: 0xeef7f4 }));
+    head.position.y = 1.3; g.add(head);
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.25), new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+    marker.position.y = 2.15; g.add(marker);
+    g.position.set(x, getTerrainHeight(x, z), z);
+    scene.add(g);
+    npcs.push({ name, role, dialogue, mesh: g, marker, fed: false });
+  }
+  createNPC('Colony Elder', -6, 2, 'elder', 'Banner... the colony starved because of pride. Gather Sacred Carrots and share them with the starving bunnies before facing God Bugs Bunny.');
+  createNPC('Starving Bunny Pip', 7, 1, 'bunny', 'We have no carrots or candies left... Will you share a Sacred Carrot with us?');
+  createNPC('Fallen Candy Merchant', 14, 10, 'merchant', 'I guard the shattered chocolate ruins. Take an offering to the Shrine of Mercy to apologize to the fallen.');
+
+  const foodNodes = [];
+  [[-10, -4], [12, -10], [-16, 12], [6, 14], [19, 4]].forEach(([x, z]) => {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0xff8800, emissive: 0x00f5a0, emissiveIntensity: 0.55 }));
+    m.rotation.x = Math.PI;
+    m.position.set(x, getTerrainHeight(x, z) + 1.0, z);
+    scene.add(m);
+    foodNodes.push({ mesh: m, collected: false });
+  });
+
+  const mercyRings = [];
+  [[-8, 9, -8], [0, 12, -18], [9, 10, -10]].forEach(([x, y, z]) => {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.22, 10, 24), new THREE.MeshBasicMaterial({ color: 0x00f5a0 }));
+    r.position.set(x, y, z);
+    scene.add(r);
+    mercyRings.push({ mesh: r, passed: false });
+  });
+
+  const enemies = [];
+  const ENEMY_TYPES = ['beetle', 'carrot', 'wraith', 'golem'];
+  function spawnEnemy(x, z, type, scaleMult = 1) {
+    const geo = type === 'beetle' ? new THREE.SphereGeometry(0.75, 10, 10)
+      : type === 'wraith' ? new THREE.OctahedronGeometry(0.78, 0)
+      : type === 'golem' ? new THREE.BoxGeometry(1.3, 1.8, 1.2)
+      : new THREE.ConeGeometry(0.55, 1.7, 8);
+    const col = type === 'beetle' ? 0x6b21a8 : type === 'wraith' ? 0x00d9f5 : type === 'golem' ? 0xff9f1c : 0xff4e6a;
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: col, emissive: 0x220018, emissiveIntensity: 0.5, roughness: 0.4 }));
+    mesh.position.set(x, getTerrainHeight(x, z) + 0.9, z);
+    mesh.castShadow = true;
+    scene.add(mesh);
+    const maxHp = Math.round(55 * scaleMult);
+    enemies.push({ mesh, type, hp: maxHp, maxHp, alive: true, cooldown: 0, speed: 4.5 + Math.random() * 2.2 });
+  }
+  function respawnEnemyWave(stageScale = 1) {
+    enemies.forEach(e => scene.remove(e.mesh));
+    enemies.length = 0;
+    const coords = [[-14, -12], [14, -14], [4, -19], [-22, 4], [22, 6], [0, -10]];
+    coords.forEach(([x, z], i) => spawnEnemy(x, z, ENEMY_TYPES[i % ENEMY_TYPES.length], stageScale));
+  }
+  respawnEnemyWave(1);
+
+  /* =========================================================
+     7. GAME STATE, CLASSES, INVENTORY, SKILLS, QUESTS
+     ========================================================= */
+  let gameStarted = false;
+  let selectedClass = 'winged';
+  let firstPerson = false;
+  let inBossFight = false;
+  let endlessMode = false;
+  let stageCount = 1;
+  let score = 0;
+  const LEVEL_CAP = 100;
+  let camYaw = 0, camPitch = 0.28;
+  let attackTimer = 0, jawRoarTimer = 0, stepAccum = 0;
+  let velY = 0, onGround = true;
+
+  const state = {
+    className: 'Winged Penitent',
+    hp: 120, maxHp: 120,
+    stam: 100, maxStam: 100,
+    fly: 140, maxFly: 140,
+    xp: 0, xpNext: 100, level: 1, sp: 1,
+    atk: 22, def: 8, speed: 12, mercy: 0,
+    bossHp: 320, bossMaxHp: 320, bossAlive: true,
+    quests: { carrotsShared: 0, rings: 0, shrineOffered: false, bossDefeated: false },
+    inventory: [
+      { id: 'carrot', name: 'Sacred Carrot', qty: 2, desc: 'Restore 30 HP or share with starving bunnies.', type: 'consumable' },
+      { id: 'choco', name: 'Shared Chocolate', qty: 1, desc: 'Offer at the Shrine of Mercy for Side Quest.', type: 'quest' },
+      { id: 'candy', name: 'Mercy Candy', qty: 2, desc: 'Restores 40 Flight Energy & 15 HP.', type: 'consumable' },
+      { id: 'blade', name: 'Cursed Chitin Blade', qty: 1, desc: 'Banner’s weapon (+6 ATK equipped).', type: 'equip', equipped: true }
+    ],
+    skills: [
+      { id: 'fly1', name: 'Iridescent Surge', branch: 'Winged Flight', desc: '+40 Max Flight Energy', unlocked: false, apply: () => { state.maxFly += 40; state.fly = state.maxFly; } },
+      { id: 'mercy1', name: 'Voice of Apology', branch: 'Mercy & Sharing', desc: '+15 Mercy & +25 Max HP', unlocked: false, apply: () => { state.mercy += 15; state.maxHp += 25; state.hp = state.maxHp; } },
+      { id: 'blade1', name: 'Penitent Cleave', branch: 'Penitent Blade', desc: '+12 Attack Power', unlocked: false, apply: () => { state.atk += 12; } }
+    ]
+  };
+
+  function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg; t.style.opacity = '1';
+    clearTimeout(t._id);
+    t._id = setTimeout(() => t.style.opacity = '0', 2600);
+  }
+
+  function applyClass(cls) {
+    selectedClass = cls;
+    if (cls === 'winged') { state.className = 'Winged Penitent'; state.maxHp = 120; state.maxFly = 160; state.speed = 13.5; state.atk = 22; state.def = 8; }
+    if (cls === 'knight') { state.className = 'Carrot Knight'; state.maxHp = 160; state.maxFly = 100; state.speed = 11.2; state.atk = 28; state.def = 14; }
+    if (cls === 'mercy')  { state.className = 'Mercy Seeker'; state.maxHp = 130; state.maxFly = 125; state.speed = 12; state.atk = 24; state.def = 10; state.mercy = 20; }
+    state.hp = state.maxHp; state.fly = state.maxFly;
+  }
+
+  function gainXP(amount) {
+    if (state.level >= LEVEL_CAP) { state.xp = state.xpNext; score += amount * 2; return; }
+    state.xp += amount;
+    score += amount * (endlessMode ? 3 : 1);
+    while (state.xp >= state.xpNext && state.level < LEVEL_CAP) {
+      state.xp -= state.xpNext;
+      state.level++;
+      state.sp++;
+      state.xpNext = Math.floor(state.xpNext * 1.28);
+      state.maxHp += 15; state.hp = state.maxHp;
+      SFX.levelUp();
+      toast(`🎉 Level Up! Now Level ${state.level}/${LEVEL_CAP} (+1 Skill Point)`);
+    }
+    if (state.level >= LEVEL_CAP) {
+      state.level = LEVEL_CAP;
+      openFinaleAndScores();
+    }
+  }
+
+  function saveHighscore(modeLabel) {
+    try {
+      const key = 'ch38_bugs_highscores_v1';
+      const list = JSON.parse(localStorage.getItem(key) || '[]');
+      list.unshift({
+        score: Math.round(score + state.mercy * 10 + state.level * 50),
+        level: Math.min(LEVEL_CAP, state.level),
+        cls: state.className,
+        mode: modeLabel || (endlessMode ? 'Endless' : 'Story'),
+        date: new Date().toLocaleString()
+      });
+      list.sort((a, b) => b.score - a.score);
+      localStorage.setItem(key, JSON.stringify(list.slice(0, 12)));
+      return list.slice(0, 12);
+    } catch (e) { return []; }
+  }
+
+  function renderHighscores(showFinale = false) {
+    const list = saveHighscore(showFinale ? 'Finale LV100' : (endlessMode ? 'Endless' : 'Story'));
+    document.getElementById('finaleBanner').style.display = showFinale ? 'block' : 'none';
+    document.getElementById('highscoreList').innerHTML = list.map((r, i) => `
+      <div class="item-card" style="display:flex; justify-content:space-between; align-items:center;">
+        <div><strong>#${i + 1} ${r.cls}</strong> • <span style="color:var(--ocean);">LV ${r.level}</span> • <span style="color:var(--gold);">${r.mode}</span><div style="font-size:0.72rem; color:var(--text-dim);">${r.date}</div></div>
+        <div style="font-weight:800; color:var(--gold); font-size:1rem;">${r.score} PTS</div>
+      </div>
+    `).join('');
+  }
+
+  function openFinaleAndScores() {
+    renderHighscores(true);
+    openModal('scoresModal');
+  }
+
+  function triggerBossDefeatDialog() {
+    state.bossAlive = false;
+    state.quests.bossDefeated = true;
+    score += endlessMode ? 1200 : 800;
+    gainXP(200);
+    saveHighscore(endlessMode ? 'Endless Boss' : 'Boss Cleared');
+    speakText('You have learned the value of mercy, Banner. Choose Endless flight or ascend toward Level 100.', 'doom');
+    document.getElementById('bossVictorySummary').textContent =
+      `God Bugs Bunny falls! Score: ${score} • Current Level: ${state.level}/${LEVEL_CAP}. Choose Endless Game or Next Level (Up to 100).`;
+    openModal('bossVictoryModal');
+    updateHUD();
+  }
+
+  function resetNewGame() {
+    endlessMode = false;
+    stageCount = 1;
+    score = 0;
+    state.level = 1; state.xp = 0; state.xpNext = 100; state.sp = 1;
+    state.quests = { carrotsShared: 0, rings: 0, shrineOffered: false, bossDefeated: false };
+    applyClass(selectedClass);
+    state.bossMaxHp = 320; state.bossHp = 320; state.bossAlive = true;
+    bossRig.root.visible = true;
+    playerRig.root.position.set(0, getTerrainHeight(0, 8), 8);
+    respawnEnemyWave(1);
+    closeModal('scoresModal');
+    closeModal('bossVictoryModal');
+    toast('🔄 New Game started! Saved highscores preserved.');
+    updateHUD();
+  }
+  window.__resetNewGame = resetNewGame;
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'flex';
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }
+
+  function toggleCamera() {
+    firstPerson = !firstPerson;
+    document.getElementById('camModeTxt').textContent = firstPerson ? '1st' : '3rd';
+    toast(firstPerson ? 'First-Person Camera' : 'Third-Person Camera');
+  }
+
+  function doMercySkill() {
+    state.mercy += 15;
+    state.hp = Math.min(state.maxHp, state.hp + 25);
+    SFX.mercy();
+    toast('✨ Mercy Aura used! (+25 HP, +15 Mercy)');
+    updateHUD();
+  }
+
+  function renderInventory() {
+    const grid = document.getElementById('invGrid');
+    if (!grid) return;
+    grid.innerHTML = state.inventory.map((item, idx) => `
+      <div class="item-card">
+        <h4>${item.name} (x${item.qty})</h4>
+        <p>${item.desc}</p>
+        ${item.type === 'consumable' ? `<button class="neon-btn" onclick="window.__useItem(${idx})">Use</button>` : ''}
+      </div>
+    `).join('');
+  }
+
+  window.__useItem = (idx) => {
+    const item = state.inventory[idx];
+    if (!item || item.qty <= 0) return;
+    item.qty--;
+    if (item.id === 'carrot') state.hp = Math.min(state.maxHp, state.hp + 30);
+    if (item.id === 'candy') { state.fly = Math.min(state.maxFly, state.fly + 40); state.hp = Math.min(state.maxHp, state.hp + 15); }
+    SFX.crunch();
+    renderInventory();
+    updateHUD();
+  };
+
+  function renderSkills() {
+    document.getElementById('spModalVal').textContent = state.sp;
+    const grid = document.getElementById('skillGrid');
+    if (!grid) return;
+    grid.innerHTML = state.skills.map((sk, idx) => `
+      <div class="item-card">
+        <h4>${sk.name}</h4>
+        <p>${sk.branch} — ${sk.desc}</p>
+        ${sk.unlocked ? '<span style="color:var(--ocean); font-weight:700;">Unlocked</span>' : `<button class="neon-btn" onclick="window.__unlockSkill(${idx})">Unlock (1 SP)</button>`}
+      </div>
+    `).join('');
+  }
+
+  window.__unlockSkill = (idx) => {
+    const sk = state.skills[idx];
+    if (!sk || sk.unlocked || state.sp <= 0) return;
+    state.sp--;
+    sk.unlocked = true;
+    sk.apply();
+    SFX.levelUp();
+    renderSkills();
+    updateHUD();
+  };
+
+  function doAttack() {
+    const p = playerRig.root.position;
+    attackTimer = 0.35;
+    SFX.slash();
+    enemies.forEach(e => {
+      if (!e.alive) return;
+      if (e.mesh.position.distanceTo(p) < 4.5) {
+        e.hp -= state.atk;
+        SFX.hit();
+        if (e.hp <= 0) {
+          e.alive = false;
+          e.mesh.visible = false;
+          gainXP(35);
+          toast(`Defeated ${e.type}! (+35 XP)`);
+        }
+      }
+    });
+
+    if (state.bossAlive && bossRig.root.position.distanceTo(p) < 7.5) {
+      state.bossHp -= state.atk; jawRoarTimer = 0.6; SFX.hit();
+      toast(`Hit God Bugs Bunny for ${state.atk}!`);
+      if (state.bossHp <= 0) triggerBossDefeatDialog();
+    }
+    updateHUD();
+  }
+
+  function doInteract() {
+    const p = playerRig.root.position;
+    // Shrine offering
+    if (!state.quests.shrineOffered && Math.hypot(p.x, p.z + 34) < 6) {
+      state.quests.shrineOffered = true; state.mercy += 25; gainXP(60); SFX.mercy();
+      toast('Offered Shared Chocolate at the Shrine of Mercy! (+60 XP)');
+      updateHUD(); return;
+    }
+    // NPC dialogue
+    for (const n of npcs) {
+      if (n.mesh.position.distanceTo(p) < 4.2) {
+        document.getElementById('dlgName').textContent = n.name;
+        document.getElementById('dlgText').textContent = n.dialogue;
+        const btns = document.getElementById('dlgBtns');
+        btns.innerHTML = '';
+        if (n.role === 'bunny' && !n.fed) {
+          const b = document.createElement('button'); b.className = 'neon-btn'; b.textContent = '🥕 Share Sacred Carrot';
+          b.onclick = () => {
+            const c = state.inventory.find(i => i.id === 'carrot');
+            if (!c || c.qty <= 0) { toast('Gather a Sacred Carrot first!'); return; }
+            c.qty--; n.fed = true; n.marker.visible = false; state.quests.carrotsShared++; state.mercy += 30; gainXP(70); SFX.mercy();
+            closeModal('dlgModal'); toast('Shared food with Pip! (+30 Mercy, +70 XP)'); updateHUD();
+          };
+          btns.appendChild(b);
+        }
+        openModal('dlgModal'); return;
+      }
+    }
+  }
+
+  // Turn-Based Actions
+  document.querySelectorAll('[data-tact]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const act = btn.dataset.tact;
+      const log = document.getElementById('turnLog');
+      if (act === 'strike') { state.bossHp = Math.max(0, state.bossHp - state.atk); SFX.hit(); log.textContent = `Banner strikes for ${state.atk} damage!`; }
+      if (act === 'share') { state.mercy += 15; state.hp = Math.min(state.maxHp, state.hp + 25); SFX.mercy(); log.textContent = 'Banner shares food with the meadow spirits! (+25 HP, +15 Mercy)'; }
+      if (act === 'guard') { state.fly = Math.min(state.maxFly, state.fly + 35); log.textContent = 'Banner raises iridescent wings in Flight Guard! (+35 Fly)'; }
+      if (act === 'mercy') {
+        state.mercy += 25; SFX.mercy();
+        speakText('Kneel, Banner! Pride cannot feed the hungry. Only true apology brings mercy.', 'doom');
+        log.textContent = 'You apologize to the fallen colony. God Bugs Bunny listens (+25 Mercy).';
+      }
+      if (state.bossHp <= 0 && state.bossAlive) { closeModal('turnModal'); triggerBossDefeatDialog(); }
+      updateHUD();
+    });
+  });
+
+  // UI Button Wiring
+  document.querySelectorAll('.class-card').forEach(c => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.class-card').forEach(x => x.classList.remove('selected'));
+      c.classList.add('selected'); applyClass(c.dataset.class);
+    });
+  });
+  document.getElementById('startGameBtn').addEventListener('click', () => {
+    applyClass(selectedClass);
+    gameStarted = true;
+    document.getElementById('startScreen').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    ensureAudio(); startMusic(); updateHUD();
+    speakText('Welcome to Chapter 38: The World Of Bugs Bunny. Help Banner atone for his gluttony.', 'asian');
+  });
+  document.getElementById('introLoreBtn').addEventListener('click', () => openModal('loreModal'));
+  document.getElementById('introVoiceBtn').addEventListener('click', () => speakText('Kneel, Banner! Pride cannot feed the hungry!', 'doom'));
+  document.getElementById('narrateAsianBtn').addEventListener('click', () => speakText(EXACT_STORY.slice(0, 420), 'asian'));
+  document.getElementById('narrateDoomBtn').addEventListener('click', () => speakText('I am Bugs Bunny, God of Mercy! You ate without sharing. Now you shall fly forever with the curse!', 'doom'));
+  document.getElementById('stopSpeechBtn').addEventListener('click', () => { try { window.speechSynthesis.cancel(); } catch (e) {} });
+
+  document.getElementById('btnAttack').onclick = doAttack;
+  document.getElementById('btnSkill').onclick = doMercySkill;
+  document.getElementById('btnCam').onclick = toggleCamera;
+  document.getElementById('btnTurn').onclick = () => openModal('turnModal');
+  document.getElementById('btnInv').onclick = () => { renderInventory(); openModal('invModal'); };
+  document.getElementById('btnSkillTree').onclick = () => { renderSkills(); openModal('skillModal'); };
+  document.getElementById('btnLore').onclick = () => openModal('loreModal');
+  document.getElementById('btnRig').onclick = () => openModal('rigModal');
+  document.getElementById('btnVoice').onclick = () => speakText('Kneel, Banner! Pride cannot feed the hungry!', 'doom');
+  document.getElementById('btnMute').onclick = () => { musicMuted = !musicMuted; toast(musicMuted ? 'Audio Muted' : 'Audio Enabled'); };
+  document.getElementById('btnScores').onclick = () => { renderHighscores(false); openModal('scoresModal'); };
+  document.getElementById('btnBossDlg').onclick = () => {
+    document.getElementById('bossVictorySummary').textContent =
+      `Boss Choice Dialog (Score: ${score} • Level ${state.level}/${LEVEL_CAP}). Pick Endless Game or Next Level (Up to 100).`;
+    openModal('bossVictoryModal');
+  };
+  document.getElementById('choiceEndlessBtn').onclick = () => {
+    endlessMode = true; stageCount++;
+    state.bossMaxHp = Math.round(320 * (1 + stageCount * 0.35));
+    state.bossHp = state.bossMaxHp; state.bossAlive = true; bossRig.root.visible = true;
+    respawnEnemyWave(1 + stageCount * 0.3);
+    closeModal('bossVictoryModal');
+    toast(`♾ Endless Game Activated! Wave ${stageCount}`);
+    updateHUD();
+  };
+  document.getElementById('choiceNextLevelBtn').onclick = () => {
+    closeModal('bossVictoryModal');
+    if (state.level >= LEVEL_CAP) { openFinaleAndScores(); return; }
+    stageCount++;
+    const nextLvl = Math.min(LEVEL_CAP, state.level + 5);
+    state.level = nextLvl; state.sp += 2; state.maxHp += 35; state.hp = state.maxHp;
+    state.bossMaxHp = Math.round(320 * (1 + stageCount * 0.25));
+    state.bossHp = state.bossMaxHp; state.bossAlive = true; bossRig.root.visible = true;
+    respawnEnemyWave(1 + stageCount * 0.22);
+    SFX.levelUp();
+    toast(`⬆ Advanced to Level ${state.level}/${LEVEL_CAP}!`);
+    if (state.level >= LEVEL_CAP) openFinaleAndScores();
+    updateHUD();
+  };
+  function animateRig(rig, t, speed, flying, attacking, roaring) {
+    const b = rig.bones;
+    b.Spine.rotation.x = Math.sin(t * 2.2) * 0.03 + speed * 0.015;
+    b.Chest.rotation.x = Math.sin(t * 2.2 + 0.4) * 0.03;
+    b.Head.rotation.y = Math.sin(t * 1.1) * 0.14;
+    b.Jaw.rotation.x = roaring ? 0.35 + Math.abs(Math.sin(t * 18)) * 0.35 : 0.04;
+
+    const swing = speed * 0.45;
+    b.LeftArm.UpperArm.rotation.x = Math.sin(t * 7) * swing - (attacking ? 1.1 : 0);
+    b.RightArm.UpperArm.rotation.x = -Math.sin(t * 7) * swing - (attacking ? 1.4 : 0);
+    b.LeftArm.UpperArmTwist.rotation.y = Math.sin(t * 4) * 0.25;
+    b.RightArm.ForearmTwist.rotation.y = Math.cos(t * 4) * 0.25;
+
+    b.LeftLeg.UpperLeg.rotation.x = -Math.sin(t * 7) * swing;
+    b.RightLeg.UpperLeg.rotation.x = Math.sin(t * 7) * swing;
+    b.LeftLeg.LowerLeg.rotation.x = Math.max(0, Math.cos(t * 7) * swing * 0.8);
+    b.RightLeg.LowerLeg.rotation.x = Math.max(0, -Math.cos(t * 7) * swing * 0.8);
+
+    if (b.LeftWing && b.RightWing) {
+      const flap = flying ? Math.sin(t * 26) * 0.72 : Math.sin(t * 5) * 0.15;
+      b.LeftWing.rotation.y = flap;
+      b.RightWing.rotation.y = -flap;
+    }
+  }
+
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (!gameStarted) return;
+    if (k === 'f') doAttack();
+    if (k === 'q') doMercySkill();
+    if (k === 'e') doInteract();
+    if (k === 'v') toggleCamera();
+    if (k === 't') openModal('turnModal');
+    if (k === 'i') { renderInventory(); openModal('invModal'); }
+    if (k === 'k') { renderSkills(); openModal('skillModal'); }
+    if (k === 'l') openModal('loreModal');
+    if (k === 'r') openModal('rigModal');
+  });
+  window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+  document.querySelectorAll('.close-btn[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+
+  function updateHUD() {
+    document.getElementById('classLabel').textContent = state.className;
+    document.getElementById('mercyVal').textContent = state.mercy;
+    document.getElementById('lvlVal').textContent = state.level;
+    document.getElementById('spVal').textContent = state.sp;
+    document.getElementById('hpText').textContent = `${Math.max(0, Math.round(state.hp))}/${state.maxHp}`;
+    document.getElementById('hpFill').style.width = `${Math.max(0, Math.min(100, (state.hp / state.maxHp) * 100))}%`;
+    document.getElementById('stamText').textContent = `${Math.round(state.stam)}/${state.maxStam}`;
+    document.getElementById('stamFill').style.width = `${(state.stam / state.maxStam) * 100}%`;
+    document.getElementById('flyText').textContent = `${Math.round(state.fly)}/${state.maxFly}`;
+    document.getElementById('flyFill').style.width = `${(state.fly / state.maxFly) * 100}%`;
+    document.getElementById('xpText').textContent = `${Math.round(state.xp)}/${state.xpNext}`;
+    document.getElementById('xpFill').style.width = `${Math.min(100, (state.xp / state.xpNext) * 100)}%`;
+
+    const bossWrap = document.getElementById('bossBarWrap');
+    const distBoss = playerRig.root.position.distanceTo(bossRig.root.position);
+    inBossFight = state.bossAlive && distBoss < 36;
+    bossWrap.style.display = inBossFight ? 'block' : 'none';
+    document.getElementById('bossHpFill').style.width = `${Math.max(0, (state.bossHp / state.bossMaxHp) * 100)}%`;
+
+    const q = state.quests;
+    document.getElementById('questList').innerHTML = `
+      <div class="${q.carrotsShared > 0 ? 'q-done' : ''}">• Share carrots with starving bunnies</div>
+      <div class="${q.shrineOffered ? 'q-done' : ''}">• Offer chocolate at Shrine of Mercy</div>
+      <div class="${q.bossDefeated ? 'q-done' : ''}">• Face God Bugs Bunny (Stage ${stageCount})</div>
+    `;
+  }
+
+  function drawMiniMap() {
+    const mm = document.getElementById('miniMap');
+    if (!mm) return;
+    const ctx = mm.getContext('2d');
+    ctx.clearRect(0, 0, mm.width, mm.height);
+    const scale = 1.15;
+    const cx = mm.width / 2, cy = mm.height / 2;
+    const p = playerRig.root.position;
+    ctx.fillStyle = 'rgba(0,245,160,0.12)';
+    ctx.beginPath(); ctx.arc(cx, cy, 62, 0, Math.PI * 2); ctx.fill();
+
+    // Boss dot
+    if (state.bossAlive) {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(cx + (bossRig.root.position.x - p.x) * scale, cy + (bossRig.root.position.z - p.z) * scale, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Enemies
+    ctx.fillStyle = '#ff4e6a';
+    enemies.forEach(e => {
+      if (!e.alive) return;
+      ctx.fillRect(cx + (e.mesh.position.x - p.x) * scale - 2, cy + (e.mesh.position.z - p.z) * scale - 2, 4, 4);
+    });
+    // Player
+    ctx.fillStyle = '#00f5a0';
+    ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
+  }
+
+  let lastTime = performance.now();
+
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    const t = now * 0.001;
+
+    updateSparks();
+    particles.rotation.y += dt * 0.03;
+
+    if (gameStarted) {
+      // Movement input
+      let mx = 0, mz = 0;
+      if (keys['w'] || keys['arrowup']) mz -= 1;
+      if (keys['s'] || keys['arrowdown']) mz += 1;
+      if (keys['a'] || keys['arrowleft']) mx -= 1;
+      if (keys['d'] || keys['arrowright']) mx += 1;
+      const len = Math.hypot(mx, mz);
+      const sprint = keys['shift'] && state.stam > 2;
+      const moveSpd = state.speed * (sprint ? 1.45 : 1);
+      if (len > 0) {
+        mx /= len; mz /= len;
+        const sin = Math.sin(camYaw), cos = Math.cos(camYaw);
+        const wx = mx * cos + mz * sin;
+        const wz = -mx * sin + mz * cos;
+        playerRig.root.position.x = Math.max(-70, Math.min(70, playerRig.root.position.x + wx * moveSpd * dt));
+        playerRig.root.position.z = Math.max(-70, Math.min(70, playerRig.root.position.z + wz * moveSpd * dt));
+        playerRig.root.rotation.y = Math.atan2(wx, wz);
+        if (sprint) state.stam = Math.max(0, state.stam - 18 * dt);
+      } else {
+        state.stam = Math.min(state.maxStam, state.stam + 22 * dt);
+      }
+
+      // Jump & Banner's Insect-Wing Flight
+      const p = playerRig.root.position;
+      const groundY = getTerrainHeight(p.x, p.z);
+      const wantsFly = !!keys[' '];
+      if (wantsFly && state.fly > 2) {
+        velY = 6.5; onGround = false; state.fly = Math.max(0, state.fly - 26 * dt);
+        if (Math.random() < 0.25) SFX.wing();
+      } else {
+        velY -= 18 * dt;
+        if (onGround) state.fly = Math.min(state.maxFly, state.fly + 24 * dt);
+      }
+      p.y += velY * dt;
+      if (p.y <= groundY) { p.y = groundY; velY = 0; onGround = true; }
+
+      // Surface-specific footsteps
+      const surf = getSurfaceType(p.x, p.z);
+      document.getElementById('surfaceVal').textContent = surf.charAt(0).toUpperCase() + surf.slice(1);
+      if (len > 0 && onGround) {
+        stepAccum += dt;
+        if (stepAccum > (sprint ? 0.26 : 0.4)) { stepAccum = 0; SFX.step(surf); }
+      }
+
+      // Collect Food Nodes
+      foodNodes.forEach(f => {
+        if (!f.collected) {
+          f.mesh.rotation.y += dt * 1.5;
+          if (f.mesh.position.distanceTo(p) < 2.4) {
+            f.collected = true; f.mesh.visible = false; SFX.crunch();
+            const c = state.inventory.find(i => i.id === 'carrot');
+            if (c) c.qty++; else state.inventory.push({ id: 'carrot', name: 'Sacred Carrot', qty: 1, desc: 'Restore 30 HP or share.', type: 'consumable' });
+            gainXP(20); toast('Collected Sacred Carrot! (+20 XP)');
+          }
+        }
+      });
+
+      // Fly through Mercy Rings
+      // Active 3D enemies patrol & chase
+      enemies.forEach(e => {
+        if (!e.alive) return;
+        e.mesh.rotation.y += dt * 1.4;
+        const dist = e.mesh.position.distanceTo(p);
+        if (dist < 24 && dist > 1.8) {
+          const dx = (p.x - e.mesh.position.x) / dist;
+          const dz = (p.z - e.mesh.position.z) / dist;
+          e.mesh.position.x += dx * e.speed * dt;
+          e.mesh.position.z += dz * e.speed * dt;
+          e.mesh.position.y = getTerrainHeight(e.mesh.position.x, e.mesh.position.z) + 0.9;
+        }
+        if (e.cooldown > 0) e.cooldown -= dt;
+        if (dist < 2.1 && e.cooldown <= 0) {
+          e.cooldown = 1.4;
+          const dmg = Math.max(2, (endlessMode ? 12 : 7) - Math.floor(state.def * 0.35));
+          state.hp = Math.max(0, state.hp - dmg);
+          SFX.hit();
+          if (state.hp <= 0) {
+            saveHighscore('Defeated');
+            state.hp = state.maxHp;
+            p.set(0, getTerrainHeight(0, 8), 8);
+            toast('Defeated! Respawned at Meadow & score saved.');
+          }
+        }
+      });
+
+      // Camera Follow (3rd or 1st person)
+      if (firstPerson) {
+        camera.position.set(p.x, p.y + 1.65, p.z);
+        camera.lookAt(p.x - Math.sin(camYaw) * 10, p.y + 1.65 - camPitch * 6, p.z - Math.cos(camYaw) * 10);
+      } else {
+        const dist = 9.5;
+        camera.position.set(
+          p.x + Math.sin(camYaw) * Math.cos(camPitch) * dist,
+          p.y + 2.6 + Math.sin(camPitch) * dist,
+          p.z + Math.cos(camYaw) * Math.cos(camPitch) * dist
+        );
+        camera.lookAt(p.x, p.y + 1.5, p.z);
+      }
+
+      updateHUD();
+      drawMiniMap();
+    } else {
+      // Atmospheric idle camera on start screen
+      camera.position.set(Math.sin(t * 0.25) * 20, 10, Math.cos(t * 0.25) * 22);
+      camera.lookAt(0, 2, -12);
+      animateRig(playerRig, t, 0, true, false, false);
+      animateRig(bossRig, t * 0.7, 0, false, false, false);
+    }
+
+    allBoneHelpers.forEach(b => { if (b.helper.visible) b.helper.update(); });
+    if (renderer) renderer.render(scene, camera);
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  window.onload = function () {
+    lastTime = performance.now();
+    animate(lastTime);
+  };
+})();
+</script>
+</body>
+</html>
